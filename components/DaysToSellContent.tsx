@@ -59,6 +59,21 @@ function dayClass(days: number) {
   return 'text-gray-900';
 }
 
+function soldInterestNote(soldAt: string, day90: string) {
+  const sold = new Date(soldAt);
+  const mark = new Date(day90);
+  const soldUtc = Date.UTC(sold.getUTCFullYear(), sold.getUTCMonth(), sold.getUTCDate());
+  const markUtc = Date.UTC(mark.getUTCFullYear(), mark.getUTCMonth(), mark.getUTCDate());
+  const daysBefore = Math.round((markUtc - soldUtc) / 86400000);
+  const date = formatDate(new Date(soldUtc).toISOString());
+  if (daysBefore > 0) {
+    return { date, note: `${daysBefore} ${daysBefore === 1 ? 'day' : 'days'} before interest` };
+  }
+  if (daysBefore === 0) return { date, note: 'Sold as interest starts' };
+  const after = Math.abs(daysBefore);
+  return { date, note: `${after} ${after === 1 ? 'day' : 'days'} after interest started` };
+}
+
 function dateInputValue(value: string) {
   return value ? value.slice(0, 10) : '';
 }
@@ -442,6 +457,7 @@ export default function DaysToSellContent({ view = 'active' }: { view?: 'active'
           <div className="space-y-3 p-3 lg:hidden">
             {rows.map((vehicle) => {
               const sold = Boolean(vehicle.soldAt) && vehicle.vehicleType !== 'Demo';
+              const soldNote = sold && vehicle.soldAt ? soldInterestNote(vehicle.soldAt, vehicle.day90) : null;
               return (
                 <article key={vehicle.id} className={`rounded-xl border p-3 ${sold ? 'border-sky-200 bg-sky-50' : 'border-gray-100 bg-white'}`}>
                   <div className="flex items-start justify-between gap-2">
@@ -459,6 +475,9 @@ export default function DaysToSellContent({ view = 'active' }: { view?: 'active'
                     </select>
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                    {soldNote ? (
+                      <p className="col-span-2"><span className="block text-[11px] uppercase text-gray-400">Sold date</span><span className="font-semibold">{soldNote.date}</span><span className="block text-xs text-sky-800">{soldNote.note}</span></p>
+                    ) : null}
                     <p><span className="block text-[11px] uppercase text-gray-400">Day</span><span className="font-semibold">{vehicle.dayNumber}</span> · {vehicle.status}</p>
                     <p><span className="block text-[11px] uppercase text-gray-400">Balance</span>{formatMoney(vehicle.outstandingAmount)}</p>
                     <p><span className="block text-[11px] uppercase text-gray-400">90 days</span><span className={dayClass(vehicle.daysTo90)}>{dayText(vehicle.daysTo90)}</span></p>
@@ -511,6 +530,7 @@ export default function DaysToSellContent({ view = 'active' }: { view?: 'active'
                   <th className="px-4 py-3 font-medium">Status</th>
                   <th className="px-4 py-3 font-medium">Day</th>
                   <th className="px-4 py-3 font-medium">Stage</th>
+                  {view === 'sold' ? <th className="px-4 py-3 font-medium">Sold date</th> : null}
                   <th className="px-4 py-3 font-medium">90 days</th>
                   <th className="px-4 py-3 font-medium">360 days</th>
                   <th className="px-4 py-3 font-medium">Balance</th>
@@ -523,6 +543,7 @@ export default function DaysToSellContent({ view = 'active' }: { view?: 'active'
               <tbody>
                 {rows.map((vehicle) => {
                   const sold = Boolean(vehicle.soldAt) && vehicle.vehicleType !== 'Demo';
+                  const soldNote = sold && vehicle.soldAt ? soldInterestNote(vehicle.soldAt, vehicle.day90) : null;
                   return (
                   <Fragment key={vehicle.id}>
                   <tr className={sold ? 'border-t border-sky-100 bg-sky-100 text-sky-950' : 'border-t border-gray-100'}>
@@ -545,6 +566,18 @@ export default function DaysToSellContent({ view = 'active' }: { view?: 'active'
                     </td>
                     <td className="px-4 py-3 font-medium">{vehicle.dayNumber}</td>
                     <td className="px-4 py-3">{vehicle.status}</td>
+                    {view === 'sold' ? (
+                      <td className="px-4 py-3">
+                        {soldNote ? (
+                          <>
+                            <p className="font-semibold">{soldNote.date}</p>
+                            <p className="text-xs text-sky-800">{soldNote.note}</p>
+                          </>
+                        ) : (
+                          <span className="text-gray-400">-</span>
+                        )}
+                      </td>
+                    ) : null}
                     <td className="px-4 py-3">
                       <p className={`font-semibold ${sold ? 'text-sky-950' : dayClass(vehicle.daysTo90)}`}>
                         {dayText(vehicle.daysTo90)}
@@ -619,7 +652,7 @@ export default function DaysToSellContent({ view = 'active' }: { view?: 'active'
                   </tr>
                   {editingId === vehicle.id ? (
                     <tr className="border-t border-gray-100 bg-gray-50">
-                      <td colSpan={11} className="px-4 py-4">
+                      <td colSpan={view === 'sold' ? 12 : 11} className="px-4 py-4">
                         <form
                           className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
                           onSubmit={(event) => {

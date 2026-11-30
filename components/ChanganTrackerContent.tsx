@@ -93,10 +93,6 @@ function OrderCard({
   const colourOptions = coloursForVehicle(order.model, order.derivative);
   const selectedColour = matchStockColour(order.model, order.derivative, order.colour);
   const colourLocked = Boolean(order.vin);
-  const [pendingMove, setPendingMove] = useState<'next' | 'back' | null>(null);
-  const nextStage = order.currentStage + 1;
-  const previousStage = order.currentStage - 1;
-  const pendingStage = pendingMove === 'next' ? nextStage : pendingMove === 'back' ? previousStage : null;
   const contact = [order.customerEmail, order.customerMobile].filter(Boolean).join(' · ');
   const viewedLabel = order.lastViewedAt
     ? `Last viewed ${new Date(order.lastViewedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${new Date(order.lastViewedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
@@ -257,14 +253,19 @@ function OrderCard({
                 isActive ? 'border-[#0B3D73] bg-[#EAF0F7]' : isPast ? 'border-[#E2E8F0] bg-white' : 'border-[#EEF1F5] bg-[#F8FAFC]'
               }`}
             >
-              <div className="flex items-start gap-2">
+              <button
+                type="button"
+                disabled={updatingId === order.stockId || isActive}
+                onClick={() => onSetStage(order, idx)}
+                className="flex min-h-11 w-full items-start gap-2 text-left disabled:cursor-default enabled:cursor-pointer"
+              >
               <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${
                 isActive || isPast ? 'bg-[#0B3D73] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
               }`}>
                 {isPast ? <FaCheck size={8} /> : idx + 1}
               </span>
               <span className={`min-w-0 flex-1 text-xs leading-4 ${isActive ? 'font-semibold text-[#0B3D73]' : 'text-[#475569]'}`}>{label}</span>
-              </div>
+              </button>
               {isActive && idx === TRACKING_STAGES.length - 1 && (
                 <button
                   type="button"
@@ -282,40 +283,6 @@ function OrderCard({
             </div>
           );
         })}
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {pendingStage !== null ? (
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2">
-            <span className="text-xs text-[#0F172A]">Move to {TRACKING_STAGES[pendingStage]}?</span>
-            <button
-              type="button"
-              disabled={updatingId === order.stockId}
-              onClick={() => { onSetStage(order, pendingStage); setPendingMove(null); }}
-              className="h-8 rounded-lg bg-[#0B3D73] px-3 text-xs font-medium text-white disabled:opacity-50"
-            >
-              Confirm
-            </button>
-            <button type="button" onClick={() => setPendingMove(null)} className="h-8 rounded-lg border border-[#E2E8F0] px-3 text-xs font-medium text-[#475569]">
-              Cancel
-            </button>
-          </div>
-        ) : (
-          <>
-            {nextStage < TRACKING_STAGES.length && (
-              <button type="button" onClick={() => setPendingMove('next')} className="h-9 rounded-lg bg-[#0B3D73] px-3 text-xs font-medium text-white hover:bg-[#072A50]">
-                Move to next step
-              </button>
-            )}
-            {previousStage >= 0 && (
-              <button type="button" onClick={() => setPendingMove('back')} className="h-9 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-medium text-[#475569]">
-                Step back
-              </button>
-            )}
-            {nextStage >= TRACKING_STAGES.length && (
-              <span className="text-xs text-[#475569]">Handover is complete</span>
-            )}
-          </>
-        )}
       </div>
       </>}
     </div>

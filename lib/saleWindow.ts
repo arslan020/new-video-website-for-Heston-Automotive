@@ -51,6 +51,23 @@ export function formatMoney(amount: number) {
   return new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(amount);
 }
 
+export function soldInterestNote(soldAt: string, day90: string) {
+  const sold = new Date(soldAt);
+  const mark = new Date(day90);
+  const soldUtc = Date.UTC(sold.getUTCFullYear(), sold.getUTCMonth(), sold.getUTCDate());
+  const markUtc = Date.UTC(mark.getUTCFullYear(), mark.getUTCMonth(), mark.getUTCDate());
+  const daysBefore = Math.round((markUtc - soldUtc) / DAY);
+  const date = formatUkDate(new Date(soldUtc));
+  if (daysBefore > 0) {
+    return { date, note: `${daysBefore} ${daysBefore === 1 ? 'day' : 'days'} before interest` };
+  }
+  if (daysBefore === 0) {
+    return { date, note: 'Sold as interest starts' };
+  }
+  const after = Math.abs(daysBefore);
+  return { date, note: `${after} ${after === 1 ? 'day' : 'days'} after interest started` };
+}
+
 export type SaleWindowView = {
   id: string;
   invoiceNumber: string;
@@ -78,9 +95,14 @@ export function toView(record: ISaleWindow, today = utcToday()): SaleWindowView 
   const day90 = addDays(financingDate, 90);
   const day360 = addDays(financingDate, 360);
   const dayNumber = Math.max(0, daysBetween(financingDate, today));
-  const interestDays = Math.max(0, Math.min(dayNumber, 359) - 89);
+  const soldOn = record.soldAt && record.vehicleType !== 'Demo'
+    ? new Date(Date.UTC(record.soldAt.getUTCFullYear(), record.soldAt.getUTCMonth(), record.soldAt.getUTCDate()))
+    : null;
+  const interestUntil = soldOn && soldOn.getTime() < today.getTime() ? soldOn : today;
+  const interestDayNumber = Math.max(0, daysBetween(financingDate, interestUntil));
+  const interestDays = Math.max(0, Math.min(interestDayNumber, 359) - 89);
   const interestToDate = record.outstandingAmount * ANNUAL_RATE / DAY_COUNT * interestDays;
-  const status = dayNumber < 90 ? 'Interest-free' : dayNumber < 360 ? 'Interest-bearing' : 'Payment due';
+  const status = interestDayNumber < 90 ? 'Interest-free' : interestDayNumber < 360 ? 'Interest-bearing' : 'Payment due';
   return {
     id: String(record._id),
     invoiceNumber: record.invoiceNumber,
@@ -243,10 +265,11 @@ export async function sendSaleWindowReminder(recipients = SALE_WINDOW_EMAILS) {
     .map((row) => {
       const stock = row.vehicleType !== 'Demo';
       const soldRow = isSold(row);
+      const soldNote = soldRow && row.soldAt ? soldInterestNote(row.soldAt, row.day90) : null;
       const muted = soldRow ? 'color:#0c4a6e;background:#e0f2fe;' : '';
       return `<tr style="${muted}">
         <td style="${cell}">${escapeHtml(row.vin)}<br><span style="color:#6b7280;font-size:12px;">${escapeHtml(row.invoiceNumber)}</span></td>
-        <td style="${cell}"><span style="display:inline-block;padding:3px 8px;border-radius:6px;background:${stock ? '#16a34a' : '#dc2626'};color:#ffffff;font-weight:700;">${stock ? 'Stock' : 'Demo'}</span>${soldRow ? '<br><span style="display:inline-block;margin-top:6px;padding:3px 8px;border-radius:6px;background:#374151;color:#ffffff;font-weight:700;">Sold</span>' : ''}</td>
+        <td style="${cell}"><span style="display:inline-block;padding:3px 8px;border-radius:6px;background:${stock ? '#16a34a' : '#dc2626'};color:#ffffff;font-weight:700;">${stock ? 'Stock' : 'Demo'}</span>${soldNote ? `<br><span style="display:inline-block;margin-top:6px;padding:3px 8px;border-radius:6px;background:#374151;color:#ffffff;font-weight:700;">Sold</span><br><span style="color:#0c4a6e;font-size:12px;">${escapeHtml(soldNote.date)}<br>${escapeHtml(soldNote.note)}</span>` : ''}</td>
         <td style="${cell}">${row.dayNumber}</td>
         <td style="${cell}">${escapeHtml(row.status)}</td>
         <td style="${cell}">${dayLabel(row.daysTo90)}<br><span style="color:#6b7280;font-size:12px;">${formatUkDate(new Date(row.day90))}</span></td>
